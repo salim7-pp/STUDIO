@@ -143,7 +143,7 @@
   const $ = (id) => document.getElementById(id);
   const DEFAULTS = {
     key: "", voice: "Kore", model: "gemini-3.1-flash-tts-preview",
-    style: "اقرأ النص التالي بالعربية بصوت واضح وهادئ ونبرة شرح احترافية:", chunk: 2000
+    style: "بالعربية الفصحى، بصوت واضح وهادئ ونبرة راوٍ دافئة", chunk: 2000
   };
 
   function loadSettings() {
@@ -179,7 +179,21 @@
     const out = lines.filter((l) => { if (MARKER.test(l)) { markers++; return false; } return true; })
       // علامات المشاهد داخل السطر نفسه، مثل: [المشهد 3 — 00:45] النص…
       .map((l) => l.replace(/\[[^\]]*(مشهد|ثانية|ثوان|دقيقة|\d)[^\]]*\]/g, () => { markers++; return ""; }));
-    return { text: out.join("\n").replace(/\n{3,}/g, "\n\n").trim(), markers };
+    // العلامات الصوتية: Gemini يفهمها بين < > فقط
+    const TAGS = [[/وقفة\s*طويلة|توقف\s*طويل/, "<long pause>"], [/وقفة|توقف|سكتة/, "<short pause>"],
+                  [/تنهيدة|تنهد/, "<sigh>"], [/ضحك/, "<laugh>"], [/شهقة|شهق/, "<gasp>"], [/نفس|تنفس/, "<breath>"]];
+    const text = out.join("\n").replace(/\[([^\]]{1,30})\]/g, (all, inner) => {
+      for (const [re, tag] of TAGS) if (re.test(inner)) return tag;
+      markers++;
+      return "";   // أي علامة أخرى بين [ ] تُحذف حتى لا تُربك النموذج
+    });
+    return { text: text.replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim(), markers };
+  }
+
+  // وصف أسلوب قصير من أول سطر في التعليمات (التعليمات الطويلة تُربك نموذج الصوت)
+  function shortStyle(instr, fallback) {
+    const first = instr.split("\n").map((l) => l.replace(/^[\s\-•*]+/, "").trim()).find((l) => l.length > 5);
+    return (first || fallback).slice(0, 200);
   }
 
   function parseScript(raw) {
@@ -209,7 +223,7 @@
     const mins = (words / 130).toFixed(1);
     let s = `سيُقرأ ${words} كلمة • حوالي ${mins} دقيقة كلام • ≈ ${parts} طلب`;
     if (p.split) s += `\n✓ اكتُشفت أقسام: العنوان لن يُقرأ` +
-                      (p.instr ? `، وقسم التعليمات (${p.instr.split("\n").filter(Boolean).length} سطر) سيُرسل كتعليمات ولن يُقرأ.` : ".");
+                      (p.instr ? `، وقسم التعليمات لن يُقرأ.\n🎭 الأسلوب: ${shortStyle(p.instr, readSettings().style)}` : ".");
     if (p.markers) s += `\n✓ حُذفت ${p.markers} علامة مشهد [ … ] لن تُقرأ.`;
     $("stats").textContent = s;
   }
@@ -258,10 +272,7 @@
     if (!s.key) { $("settingsCard").open = true; return alert("ضع مفتاح API في الإعدادات أولًا."); }
     if (!text) return alert("لا يوجد نص للقراءة. اكتب نص التعليق أو حمّله من ملف.");
     saveSettings(true);
-    if (p.instr) {
-      s.style = "تعليمات الأداء (لا تقرأها بصوت عالٍ، اتبعها فقط):\n" + p.instr +
-                "\n\n" + s.style + "\nاقرأ فقط النص الذي يلي هذا السطر:";
-    }
+    if (p.instr) s.style = shortStyle(p.instr, s.style);
     $("result").style.display = "none";
     $("log").textContent = "";
     onProgress(3);

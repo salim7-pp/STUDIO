@@ -41,7 +41,7 @@ class Engine {
             "gemini-2.5-pro-preview-tts",
     };
     private static final String BASE = "https://generativelanguage.googleapis.com/v1beta/";
-    private static final int RETRIES = 3;
+    private static final int RETRIES = 2; // كل محاولة تُحسب من رصيدك اليومي
     private static final String FOLDER = "GeminiVoiceover";
 
     static class Result {
@@ -73,11 +73,16 @@ class Engine {
         List<String> parts = split(text, chunk);
         act.log("قُسّم النص إلى " + parts.size() + " جزء (= " + parts.size() + " طلب على الأقل).");
 
+        // وصف الأسلوب يجب أن يكون قصيرًا، وإلا ظن النموذج أن المطلوب ردّ نصي
+        String styleDesc = style.trim().replaceAll("[:：\\s]+$", "");
+        if (styleDesc.length() > 220) styleDesc = styleDesc.substring(0, 220);
+        act.log("الأسلوب: " + styleDesc);
+
         ByteArrayOutputStream pcm = new ByteArrayOutputStream();
         byte[] silence = new byte[2 * 7200]; // 0.3 ثانية
         for (int i = 0; i < parts.size(); i++) {
             act.log("[" + (i + 1) + "/" + parts.size() + "] توليد الصوت…");
-            byte[] audio = speak(key, model, voice, style + "\n\n" + parts.get(i));
+            byte[] audio = speak(key, model, voice, styleDesc, parts.get(i));
             pcm.write(audio);
             pcm.write(silence);
             act.progress(10 + 70 * (i + 1) / parts.size());
@@ -135,22 +140,24 @@ class Engine {
     }
 
     // ------------------------------------------------------------------ Gemini
-    private byte[] speak(String key, String model, String voice, String prompt) throws Exception {
+    private byte[] speak(String key, String model, String voice, String style, String text) throws Exception {
+        // النماذج القديمة: صيغة «اقرأ بأسلوب كذا: النص»
+        String prompt = "اقرأ النص التالي بصوت عالٍ كما هو حرفيًا، " + style + ":\n" + text;
         List<String> order = new ArrayList<>();
         order.add(model);
         for (String m : MODELS) if (!m.equals(model)) order.add(m);
 
         Exception last = null;
         for (String m : order) {
-            // الطريقة العادية أولًا (تعمل بثبات)، و interactions كاحتياط بمحاولة واحدة فقط
-            boolean[] methods = m.startsWith("gemini-3") ? new boolean[]{false, true} : new boolean[]{false};
+            // نماذج 3.x: الطريقة الموصى بها (interactions + style) أولًا، ثم العادية
+            boolean[] methods = m.startsWith("gemini-3") ? new boolean[]{true, false} : new boolean[]{false};
             for (boolean interactions : methods) {
                 String label = m + (interactions ? " (interactions)" : "");
-                int tries = interactions ? 1 : RETRIES;
+                int tries = RETRIES;
                 for (int attempt = 1; attempt <= tries; attempt++) {
                     try {
                         act.log("   ← " + label + " — محاولة " + attempt);
-                        return interactions ? callInteractions(key, m, voice, prompt)
+                        return interactions ? callInteractions(key, m, voice, style, text)
                                 : callGenerate(key, m, voice, prompt);
                     } catch (ApiException e) {
                         last = e;
@@ -192,11 +199,19 @@ class Engine {
         return extractAudio(post(key, BASE + "models/" + model + ":generateContent", body));
     }
 
-    private byte[] callInteractions(String key, String model, String voice, String prompt) throws Exception {
+    /** الطريقة الموصى بها حاليًا: النص وحده + وصف الأسلوب في speech_metadata */
+    private byte[] callInteractions(String key, String model, String voice, String style, String text) throws Exception {
+        JSONObject item = new JSONObject()
+                .put("type", "text")
+                .put("text", text)
+                .put("annotations", new JSONArray().put(new JSONObject()
+                        .put("type", "speech_metadata")
+                        .put("style", style)));
         JSONObject body = new JSONObject();
         body.put("model", model);
-        body.put("input", prompt);
-        body.put("stream", false);
+        body.put("input", new JSONArray().put(new JSONObject()
+                .put("type", "user_input")
+                .put("content", new JSONArray().put(item))));
         body.put("response_format", new JSONObject().put("type", "audio"));
         body.put("generation_config", new JSONObject()
                 .put("speech_config", new JSONArray().put(new JSONObject().put("voice", voice))));
