@@ -172,9 +172,22 @@
   // يفصل السكريبت: العنوان يُتجاهل، أقسام «التعليمات / لا تُقرأ» تُرسل كتعليمات، والباقي يُقرأ
   const HEADER = /^\s*[═=─━]{2,}\s*(.*?)\s*[═=─━]{2,}\s*$|^\s*[═=─━]{3,}\s*$/;
   const SKIP = /لا\s*[تي]ُ?قرأ|تعليمات|ملاحظات|instructions|do not read/i;
+  // سطر كامل بين أقواس مربعة = علامة مشهد للمونتاج، لا تُقرأ ولا تُرسل
+  const MARKER = /^\s*\[[^\]]*\]\s*$/;
+  function cleanRead(lines) {
+    let markers = 0;
+    const out = lines.filter((l) => { if (MARKER.test(l)) { markers++; return false; } return true; })
+      // علامات المشاهد داخل السطر نفسه، مثل: [المشهد 3 — 00:45] النص…
+      .map((l) => l.replace(/\[[^\]]*(مشهد|ثانية|ثوان|دقيقة|\d)[^\]]*\]/g, () => { markers++; return ""; }));
+    return { text: out.join("\n").replace(/\n{3,}/g, "\n\n").trim(), markers };
+  }
+
   function parseScript(raw) {
     const lines = raw.replace(/\r/g, "").split("\n");
-    if (!lines.some((l) => HEADER.test(l))) return { read: raw.trim(), instr: "", split: false };
+    if (!lines.some((l) => HEADER.test(l))) {
+      const c = cleanRead(lines);
+      return { read: c.text, instr: "", split: false, markers: c.markers };
+    }
     const read = [], instr = [];
     let mode = "title";
     for (const line of lines) {
@@ -183,7 +196,8 @@
       if (mode === "read") read.push(line);
       else if (mode === "instr") instr.push(line);
     }
-    return { read: read.join("\n").trim(), instr: instr.join("\n").trim(), split: true };
+    const c = cleanRead(read);
+    return { read: c.text, instr: instr.join("\n").trim(), split: true, markers: c.markers };
   }
 
   function updateStats() {
@@ -196,6 +210,7 @@
     let s = `سيُقرأ ${words} كلمة • حوالي ${mins} دقيقة كلام • ≈ ${parts} طلب`;
     if (p.split) s += `\n✓ اكتُشفت أقسام: العنوان لن يُقرأ` +
                       (p.instr ? `، وقسم التعليمات (${p.instr.split("\n").filter(Boolean).length} سطر) سيُرسل كتعليمات ولن يُقرأ.` : ".");
+    if (p.markers) s += `\n✓ حُذفت ${p.markers} علامة مشهد [ … ] لن تُقرأ.`;
     $("stats").textContent = s;
   }
 

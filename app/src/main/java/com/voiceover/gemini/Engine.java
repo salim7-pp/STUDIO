@@ -233,7 +233,15 @@ class Engine {
     private byte[] extractAudio(JSONObject resp) throws Exception {
         List<String> found = new ArrayList<>();
         findAudio(resp, found);
-        if (found.isEmpty()) throw new Exception("لم يرجع Gemini أي صوت.");
+        if (found.isEmpty()) {
+            String why = "";
+            JSONObject cand = resp.optJSONArray("candidates") != null
+                    ? resp.optJSONArray("candidates").optJSONObject(0) : null;
+            if (cand != null) why = " (finishReason: " + cand.optString("finishReason", "?") + ")";
+            JSONObject fb = resp.optJSONObject("promptFeedback");
+            if (fb != null) why += " (blockReason: " + fb.optString("blockReason", "?") + ")";
+            throw new Exception("لم يرجع Gemini أي صوت" + why);
+        }
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         for (String b64 : found) out.write(Base64.decode(b64, Base64.DEFAULT));
         return out.toByteArray();
