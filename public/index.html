@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Genius Video Studio PRO Hybrid</title>
+<style>
+:root{--bg:#0b1020;--p:#151d30;--p2:#1d2940;--line:#2b3955;--txt:#edf3ff;--muted:#a4b2ca;--cyan:#49d8e8;--violet:#987cff;--green:#43d6a0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:14px Tahoma,Arial,sans-serif}header{display:flex;justify-content:space-between;align-items:center;padding:15px 22px;background:#10182a;border-bottom:1px solid var(--line);gap:10px}.brand{font-size:19px;font-weight:bold}.brand small{display:block;color:var(--muted);font-size:10px;font-weight:normal}.tag{color:var(--cyan);font-size:11px}main{max-width:1300px;margin:auto;padding:18px;display:grid;grid-template-columns:1.05fr .95fr;gap:16px}.card{background:var(--p);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}.card h2{font-size:16px;margin:0 0 14px}.muted{color:var(--muted)}button,select,input{font:inherit}button{background:var(--p2);color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:10px 13px;cursor:pointer}button.primary{background:linear-gradient(100deg,#217fa5,#7056cf);border:0;font-weight:bold}button:disabled{opacity:.5;cursor:wait}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.preview{background:#05080e;border:1px solid var(--line);border-radius:12px;display:flex;justify-content:center;padding:10px;margin-bottom:12px}video{height:min(62vh,610px);max-width:100%;aspect-ratio:9/16;background:#111}input[type=file]{max-width:100%;color:var(--muted)}select{background:#0c1424;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:9px}.status{font-size:12px;color:var(--green);min-height:20px;margin-top:10px}.result{white-space:pre-wrap;background:#0c1424;border:1px solid var(--line);border-radius:10px;padding:13px;line-height:1.8;margin-top:10px;max-height:450px;overflow:auto}.framegrid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:10px}.framegrid img{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:7px;border:1px solid var(--line)}label{font-size:12px;color:var(--muted);display:block;margin:10px 0 6px}.note{font-size:12px;color:var(--muted);line-height:1.7}.good{color:var(--green)}.bad{color:#ff9c9c}@media(max-width:800px){main{grid-template-columns:1fr;padding:10px}header{padding:12px}.framegrid{grid-template-columns:repeat(3,1fr)}}
+</style></head><body>
+<header><div class="brand">🎬 Genius Video Studio <span class="tag">PRO HYBRID</span><small>LOCAL EDITING + OPENAI + GEMINI</small></div><div class="row"><span id="health" class="muted">فحص الاتصال…</span></div></header>
+<main>
+<section class="card">
+<h2>🎞 مساحة الفيديو العمودي</h2>
+<label>اختر فيديو للتحليل والمعاينة</label><input id="videoFile" type="file" accept="video/*">
+<div class="preview"><video id="video" controls playsinline></video></div>
+<div class="row"><button id="sample">استخراج لقطات للتحليل</button><button id="downloadFrames">تنزيل اللقطات</button></div>
+<div id="frames" class="framegrid"></div>
+<label>لغة التقرير والنصوص</label><select id="language"><option value="Arabic">العربية</option><option value="French">Français</option></select>
+<label>محرك التحليل</label><select id="provider"><option value="both">OpenAI + Gemini (مقارنة مزدوجة)</option><option value="openai">OpenAI فقط</option><option value="gemini">Gemini فقط</option></select>
+<div class="row" style="margin-top:12px"><button id="analyze" class="primary">✨ حلّل الفيديو بالذكاء الاصطناعي</button></div>
+<div id="localStatus" class="status"></div>
+<p class="note">المعالجة المحلية: اختيار الفيديو، المعاينة، أخذ عينات من المشاهد. التحليل السحابي يرسل حتى 8 صور ثابتة مستخرجة من الفيديو، وليس ملف الفيديو الكامل.</p>
+</section>
+<section class="card">
+<h2>🧠 مساعد المونتاج الذكي</h2>
+<div class="note">يحلل OpenAI وGemini اللقطات المرئية ويقترح بنية مونتاج عمودية، توقيتات تقريبية، عناوين وانتقالات. راجع المقترحات قبل استخدامها.</div>
+<div id="results" class="result">ارفع فيديو ثم استخرج اللقطات وابدأ التحليل…</div>
+<hr style="border-color:var(--line);margin:18px 0">
+<h2>🎙 تفريغ الكلام إلى نص</h2>
+<label>اختر ملف صوت أو فيديو يحتوي على صوت</label><input id="audioFile" type="file" accept="audio/*,video/*">
+<div class="row" style="margin-top:10px"><button id="transcribe">تفريغ الكلام (OpenAI)</button><button id="copyTranscript">نسخ النص</button></div>
+<div id="transcript" class="result">سيظهر النص المفرغ هنا…</div>
+<p class="note">ميزة التفريغ تستخدم OpenAI Audio API من الخادم. لا يتم كشف مفاتيح API للمتصفح.</p>
+</section>
+
+<section class="card" style="grid-column:1/-1">
+<h2>🎬 تصدير MP4 بواسطة FFmpeg</h2>
+<p class="note">يرندر الفيديو محلياً على جهازك بصيغة MP4 H.264، مقاس 1080×1920 و30 إطاراً/ثانية. لا يُرفع الفيديو إلى OpenAI أو Gemini عند التصدير.</p>
+<label>ملف الفيديو المراد تصديره</label><input id="renderFile" type="file" accept="video/*">
+<div class="row">
+  <div><label>بداية القص (ثانية)</label><input id="cutStart" type="number" min="0" step="0.1" value="0"></div>
+  <div><label>المدة (ثانية، 0 = كامل)</label><input id="cutDuration" type="number" min="0" step="0.1" value="0"></div>
+  <div><label>سرعة الفيديو</label><select id="renderSpeed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></div>
+  <div><label>ملاءمة الإطار</label><select id="renderFit"><option value="cover">ملء الشاشة (قص الأطراف)</option><option value="contain">إظهار كامل الصورة</option></select></div>
+</div>
+<div class="row">
+  <div><label>السطوع</label><input id="renderBrightness" type="number" min="-0.5" max="0.5" step="0.05" value="0"></div>
+  <div><label>التباين</label><input id="renderContrast" type="number" min="0.5" max="2" step="0.1" value="1"></div>
+  <div><label>التشبع</label><input id="renderSaturation" type="number" min="0" max="2" step="0.1" value="1"></div>
+</div>
+<div class="row" style="margin-top:12px"><button id="renderMp4" class="primary">⚡ تصدير MP4 بدقة 1080p</button></div>
+<div id="renderStatus" class="status"></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);let videoUrl=null,frames=[];
+async function health(){try{let r=await fetch('/api/health'),d=await r.json();$('health').innerHTML=`<span class="${d.openaiConfigured&&d.geminiConfigured?'good':'bad'}">OpenAI ${d.openaiConfigured?'✓':'—'} · Gemini ${d.geminiConfigured?'✓':'—'} · FFmpeg ${d.ffmpegAvailable?'✓':'—'}</span>`}catch{$('health').textContent='الخادم غير متصل'}}
+$('videoFile').onchange=e=>{let f=e.target.files[0];if(!f)return;if(videoUrl)URL.revokeObjectURL(videoUrl);videoUrl=URL.createObjectURL(f);$('video').src=videoUrl;frames=[];$('frames').innerHTML='';$('localStatus').textContent='تم تحميل الفيديو محلياً.'};
+function seekTo(v,t){return new Promise((resolve,reject)=>{const done=()=>{v.removeEventListener('seeked',done);resolve()};v.addEventListener('seeked',done,{once:true});v.currentTime=t;setTimeout(()=>{v.removeEventListener('seeked',done);resolve()},1800)})}
+$('sample').onclick=async()=>{let v=$('video');if(!v.src||!Number.isFinite(v.duration)){ $('localStatus').textContent='اختر فيديو صالحاً أولاً.';return}let count=Math.min(8,Math.max(3,Math.ceil(v.duration/8))),old=v.currentTime;frames=[];$('sample').disabled=true;$('localStatus').textContent='استخراج لقطات…';let c=document.createElement('canvas'),ctx=c.getContext('2d');c.width=640;c.height=1138;for(let i=0;i<count;i++){let t=v.duration*(i+.5)/count;await seekTo(v,t);let scale=Math.max(c.width/v.videoWidth,c.height/v.videoHeight),w=v.videoWidth*scale,h=v.videoHeight*scale;ctx.fillStyle='#000';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(v,(c.width-w)/2,(c.height-h)/2,w,h);frames.push({time:t,data:c.toDataURL('image/jpeg',.78)})}await seekTo(v,old);$('frames').innerHTML=frames.map((f,i)=>`<img alt="Frame ${i+1}" src="${f.data}" title="${f.time.toFixed(1)}s">`).join('');$('localStatus').textContent=`تم استخراج ${frames.length} لقطات محلياً.`;$('sample').disabled=false};
+$('downloadFrames').onclick=()=>{if(!frames.length)return;frames.forEach((f,i)=>{let a=document.createElement('a');a.href=f.data;a.download=`genius-frame-${i+1}.jpg`;a.click()})};
+$('analyze').onclick=async()=>{if(!frames.length){$('localStatus').textContent='استخرج اللقطات أولاً.';return}$('analyze').disabled=true;$('results').textContent='جارٍ إرسال اللقطات إلى محركات الذكاء الاصطناعي…';try{let r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({frames,provider:$('provider').value,language:$('language').value})}),d=await r.json();if(!r.ok)throw Error(d.error||'فشل التحليل');$('results').textContent=d.results.map(x=>`===== ${x.provider} =====\n${x.error?'تعذر: '+x.error:x.text}`).join('\n\n');$('localStatus').textContent=d.partial?'اكتمل جزئياً؛ تحقق من إعداد مفاتيح المحركات.':'اكتمل التحليل.'}catch(e){$('results').textContent='خطأ: '+e.message;$('localStatus').textContent='تعذر الاتصال بالخادم.'}finally{$('analyze').disabled=false}};
+$('transcribe').onclick=async()=>{let f=$('audioFile').files[0];if(!f){$('transcript').textContent='اختر ملفاً أولاً.';return}$('transcribe').disabled=true;$('transcript').textContent='جارٍ التفريغ…';try{let form=new FormData();form.append('audio',f);form.append('language',$('language').value==='French'?'fr':'ar');let r=await fetch('/api/transcribe',{method:'POST',body:form}),d=await r.json();if(!r.ok)throw Error(d.error||'Transcription failed');$('transcript').textContent=d.text||'لم يتم العثور على كلام واضح.'}catch(e){$('transcript').textContent='خطأ: '+e.message}finally{$('transcribe').disabled=false}};
+$('copyTranscript').onclick=async()=>{try{await navigator.clipboard.writeText($('transcript').textContent)}catch{}};
+
+$('renderMp4').onclick=async()=>{
+ const file=$('renderFile').files[0];
+ if(!file){$('renderStatus').textContent='اختر فيديو للتصدير أولاً.';return}
+ const btn=$('renderMp4');btn.disabled=true;$('renderStatus').textContent='جارٍ تجهيز الفيديو… قد تستغرق العملية وقتاً حسب طول الفيديو وقوة الجهاز.';
+ try{
+  const form=new FormData();form.append('video',file);form.append('start',$('cutStart').value);form.append('duration',$('cutDuration').value);
+  form.append('speed',$('renderSpeed').value);form.append('fit',$('renderFit').value);form.append('brightness',$('renderBrightness').value);
+  form.append('contrast',$('renderContrast').value);form.append('saturation',$('renderSaturation').value);
+  const response=await fetch('/api/render',{method:'POST',body:form});
+  if(!response.ok){let d={};try{d=await response.json()}catch{}throw Error(d.error||'تعذر تصدير الفيديو')}
+  const blob=await response.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='Genius_Video_Studio_1080x1920.mp4';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);$('renderStatus').textContent='اكتمل التصدير. تم تنزيل ملف MP4.';
+ }catch(e){$('renderStatus').textContent='خطأ: '+e.message}
+ finally{btn.disabled=false}
+};
+
+health();
+</script></body></html>
