@@ -160,7 +160,7 @@
   <section class="card">
     <h2><span class="num">1</span> الفيديو <small style="color:var(--muted);font-weight:400">(اختياري)</small></h2>
     <div class="row">
-      <button id="pickVideo" type="button">🎬 اختيار فيديو</button>
+      <button id="pickVideo" type="button">🎬 اختيار فيديو أو 🖼️ صورة</button>
       <button id="clearVideo" type="button" class="small" style="display:none">✕</button>
     </div>
     <div class="file" id="videoName"></div>
@@ -169,7 +169,7 @@
       <span>⏱️ مطابقة الصوت مع الفيديو بالضبط</span>
     </label>
     <div class="hint" id="fitHint" style="display:none"></div>
-    <div class="hint">بدون فيديو يُنتج ملف الصوت فقط. يمكنك أيضًا مشاركة فيديو من المعرض إلى هذا التطبيق.</div>
+    <div class="hint">صورة: يُصنع فيديو تظهر فيه الصورة ثابتة طوال التعليق. بدون فيديو ولا صورة: ملف الصوت فقط. يمكنك أيضًا المشاركة من المعرض إلى هذا التطبيق.</div>
   </section>
 
   <section class="card">
@@ -539,6 +539,12 @@
 
   function updateFitHint() {
     const has = !!$("videoName").textContent;
+    if (has && IS_IMAGE) {                                   // صورة: لا مطابقة، الفيديو بطول التعليق
+      $("fitRow").style.display = "none";
+      $("fitHint").style.display = "";
+      $("fitHint").textContent = "🖼️ سيُصنع فيديو تظهر فيه هذه الصورة ثابتة طوال مدة التعليق الصوتي.";
+      return;
+    }
     $("fitRow").style.display = has && !AUDIO ? "" : "none";   // مع الملف الجاهز المطابقة دائمًا مفعّلة
     const t = $("text").value.trim();
     if (has && AUDIO && !t) {
@@ -573,7 +579,13 @@
   }
 
   // ---- تُستدعى من التطبيق
-  function onVideoPicked(name) { $("videoName").textContent = "✓ " + name; $("clearVideo").style.display = ""; updateFitHint(); }
+  function onVideoPicked(name, isImage) {
+    IS_IMAGE = !!isImage;
+    $("videoName").textContent = (IS_IMAGE ? "🖼️ " : "🎬 ") + name;
+    $("clearVideo").style.display = "";
+    if (!$("start").disabled) $("start").textContent = startLabel();
+    updateFitHint();
+  }
   function onTextLoaded(t) { $("text").value = t; updateStats(); }
   function onLog(m) {
     const l = $("log");
@@ -583,7 +595,9 @@
   function onProgress(p) { $("bar").style.width = p + "%"; }
   // ---- وضع الملف الصوتي الجاهز
   let AUDIO = "";
-  const startLabel = () => AUDIO ? "3) اضبط الصوت مع الفيديو" : "3) ابدأ التعليق الصوتي";
+  let IS_IMAGE = false;          // صورة بدل الفيديو
+  const startLabel = () => AUDIO ? (IS_IMAGE ? "3) اصنع الفيديو بالصورة" : "3) اضبط الصوت مع الفيديو")
+                                 : "3) ابدأ التعليق الصوتي";
   function setBusy(b) {
     $("start").disabled = b;
     $("start").textContent = b ? "⏳ يعمل في الخلفية… يمكنك الخروج من التطبيق" : startLabel();
@@ -660,7 +674,7 @@
   $("restoreBtn").onclick = () => Android.pickBackup();
   $("save").onclick = () => saveSettings(false);
   $("pickVideo").onclick = () => Android.pickVideo();
-  $("clearVideo").onclick = () => { Android.clearVideo(); $("videoName").textContent = ""; $("clearVideo").style.display = "none"; updateFitHint(); };
+  $("clearVideo").onclick = () => { Android.clearVideo(); $("videoName").textContent = ""; $("clearVideo").style.display = "none"; IS_IMAGE = false; updateFitHint(); };
   $("pickText").onclick = () => Android.pickText();
   $("pickAudio").onclick = () => Android.pickAudio();
   $("clearAudio").onclick = () => {
@@ -679,7 +693,7 @@
     const p = parseScript($("text").value);
     const text = p.read;
     if (AUDIO) {                                        // ملف صوتي جاهز: بلا Gemini وبلا مفاتيح
-      if (!$("videoName").textContent) return alert("اختر الفيديو أولًا (الخطوة 1) لضبط الصوت عليه.");
+      if (!$("videoName").textContent) return alert("اختر الفيديو أو الصورة أولًا (الخطوة 1).");
       saveSettings(true);
       s.keys = [];
       s.scenes = text ? parseScenes($("text").value) : [];

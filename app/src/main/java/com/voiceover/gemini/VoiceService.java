@@ -19,6 +19,7 @@ public class VoiceService extends Service {
     static final String EXTRA_JSON = "json";
     static final String EXTRA_VIDEO_NAME = "videoName";
     static final String EXTRA_AUDIO = "audio";
+    static final String EXTRA_IMAGE = "image";
     private static final String CHANNEL_RUN = "run";
     private static final String CHANNEL_DONE = "done";
     private static final int ID_RUN = 1;
@@ -51,6 +52,7 @@ public class VoiceService extends Service {
         final Uri video = intent.getData();
         final String videoName = intent.getStringExtra(EXTRA_VIDEO_NAME);
         final String audioStr = intent.getStringExtra(EXTRA_AUDIO);
+        final String imageStr = intent.getStringExtra(EXTRA_IMAGE);
         final Uri audio = audioStr == null ? null : Uri.parse(audioStr);
 
         startForeground(ID_RUN, runNotification(0), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
@@ -89,6 +91,7 @@ public class VoiceService extends Service {
                     }
                 });
                 engine.economy = o.optBoolean("economy", true);
+                if (imageStr != null) engine.imageUri = Uri.parse(imageStr);
                 Engine.Result r = engine.run(
                         o.getJSONArray("keys"),
                         o.getString("model"),

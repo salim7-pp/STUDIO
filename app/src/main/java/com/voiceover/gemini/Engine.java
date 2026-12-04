@@ -48,6 +48,9 @@ class Engine {
 
     /** وضع التوفير: أقل عدد ممكن من المحاولات الفاشلة */
     boolean economy = true;
+
+    /** صورة بدل الفيديو: تُعرض ثابتة طوال مدة التعليق */
+    Uri imageUri;
     private int failsThisPart = 0;
     private static final String FOLDER = "GeminiVoiceover";
 
@@ -183,7 +186,14 @@ class Engine {
     /** ضبط ملف صوتي موجود على الفيديو، بدون Gemini وبدون أي طلب */
     private Result runWithAudio(JSONArray scenesJson, String text, boolean fit, Uri videoUri,
                                 String videoName, Uri audioUri) throws Exception {
-        if (videoUri == null) throw new Exception("اختر الفيديو أولًا لضبط الصوت عليه.");
+        if (videoUri == null && imageUri == null) throw new Exception("اختر الفيديو أو الصورة أولًا (الخطوة 1).");
+        if (videoUri == null) {                               // صورة + ملف صوتي: الصوت كما هو بلا تعديل
+            cb.log("قراءة الملف الصوتي…");
+            short[] pcm = decodeAudio(audioUri);
+            cb.log("الصوت: " + Timeline.mmss(pcm.length / (double) sampleRate) + " — سيُصنع فيديو بالصورة بنفس المدة.");
+            cb.progress(40);
+            return finish(pcm, null, videoName, "_audio_", "_image_");
+        }
         double videoSec = videoDuration(videoUri);
         if (videoSec <= 0) throw new Exception("تعذّرت قراءة مدة الفيديو.");
 
@@ -376,11 +386,175 @@ class Engine {
             cb.log("✓ الفيديو: " + r.videoPath);
             //noinspection ResultOfMethodCallIgnored
             out.delete();
+        } else if (imageUri != null) {
+            double sec = timeline.length / (double) sampleRate + 0.5;
+            cb.log("صنع فيديو بالصورة (" + Timeline.mmss(sec) + ")…");
+            File img = new File(cache, "image_video.mp4");
+            makeImageVideo(imageUri, sec, img);
+            cb.progress(95);
+            File out = new File(cache, "voiced.mp4");
+            mux(Uri.fromFile(img), m4a, out);
+            String videoOut = base + (videoTag.equals("_image_") ? "_image_" : "_voiced_") + stamp + ".mp4";
+            r.video = saveToStore(out, videoOut, "video/mp4", true);
+            r.videoPath = "Movies/" + FOLDER + "/" + videoOut;
+            cb.log("✓ الفيديو: " + r.videoPath);
+            //noinspection ResultOfMethodCallIgnored
+            img.delete();
+            //noinspection ResultOfMethodCallIgnored
+            out.delete();
         }
         //noinspection ResultOfMethodCallIgnored
         m4a.delete();
         cb.progress(100);
         return r;
+    }
+
+    // ------------------------------------------------------------------ فيديو من صورة
+    private static final int IMG_FPS = 5;   // الصورة ثابتة: 5 إطارات في الثانية تكفي وتسرّع العمل كثيرًا
+
+    /** يصنع فيديو H.264 تظهر فيه الصورة ثابتة طوال المدة (بخلفية مموّهة من نفس الصورة إن لم تملأ الشاشة) */
+    private void makeImageVideo(Uri image, double sec, File out) throws Exception {
+        android.graphics.Bitmap src = android.graphics.ImageDecoder.decodeBitmap(
+                android.graphics.ImageDecoder.createSource(ctx.getContentResolver(), image),
+                (decoder, info, s) -> {
+                    decoder.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);
+                    int big = Math.max(info.getSize().getWidth(), info.getSize().getHeight());
+                    if (big > 2400) decoder.setTargetSampleSize(big / 1920);
+                });
+
+        // مقاس الفيديو حسب شكل الصورة
+        double r = src.getWidth() / (double) src.getHeight();
+        int W, H;
+        if (r < 0.8) {
+            W = 1080;
+            H = 1920;
+        } else if (r > 1.25) {
+            W = 1920;
+            H = 1080;
+        } else {
+            W = 1080;
+            H = 1080;
+        }
+
+        android.graphics.Bitmap frame = android.graphics.Bitmap.createBitmap(W, H, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(frame);
+        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+        // الخلفية: نفس الصورة تملأ الشاشة، مموّهة ومعتمة
+        float cover = Math.max(W / (float) src.getWidth(), H / (float) src.getHeight());
+        int cw = Math.max(1, Math.round(src.getWidth() * cover / 24f)), ch = Math.max(1, Math.round(src.getHeight() * cover / 24f));
+        android.graphics.Bitmap tiny = android.graphics.Bitmap.createScaledBitmap(src, cw, ch, true);
+        float bw = cw * 24f, bh = ch * 24f;
+        c.drawBitmap(tiny, null, new android.graphics.RectF((W - bw) / 2, (H - bh) / 2, (W + bw) / 2, (H + bh) / 2), paint);
+        c.drawColor(0x8C000000);
+        // الصورة كاملة في الوسط
+        float fit = Math.min(W / (float) src.getWidth(), H / (float) src.getHeight());
+        float fw = src.getWidth() * fit, fh = src.getHeight() * fit;
+        c.drawBitmap(src, null, new android.graphics.RectF((W - fw) / 2, (H - fh) / 2, (W + fw) / 2, (H + fh) / 2), paint);
+        tiny.recycle();
+        src.recycle();
+
+        // تحويل الإطار إلى YUV420 مرة واحدة (BT.601)
+        int[] px = new int[W * H];
+        frame.getPixels(px, 0, W, 0, 0, W, H);
+        frame.recycle();
+        byte[] y = new byte[W * H], u = new byte[(W / 2) * (H / 2)], v = new byte[(W / 2) * (H / 2)];
+        for (int j = 0; j < H; j++) {
+            for (int i = 0; i < W; i++) {
+                int p = px[j * W + i], R = (p >> 16) & 255, G = (p >> 8) & 255, B = p & 255;
+                y[j * W + i] = (byte) Math.max(0, Math.min(255, ((66 * R + 129 * G + 25 * B + 128) >> 8) + 16));
+                if ((j & 1) == 0 && (i & 1) == 0) {
+                    int k = (j / 2) * (W / 2) + i / 2;
+                    u[k] = (byte) Math.max(0, Math.min(255, ((-38 * R - 74 * G + 112 * B + 128) >> 8) + 128));
+                    v[k] = (byte) Math.max(0, Math.min(255, ((112 * R - 94 * G - 18 * B + 128) >> 8) + 128));
+                }
+            }
+        }
+
+        MediaFormat fmt = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, W, H);
+        fmt.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
+        fmt.setInteger(MediaFormat.KEY_BIT_RATE, 2_000_000);
+        fmt.setInteger(MediaFormat.KEY_FRAME_RATE, IMG_FPS);
+        fmt.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
+        MediaCodec enc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
+        enc.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+        enc.start();
+        MediaMuxer mux = new MediaMuxer(out.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+
+        int frames = (int) Math.ceil(sec * IMG_FPS) + 1;
+        int sent = 0, track = -1;
+        boolean started = false, inputDone = false;
+        MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        try {
+            while (true) {
+                if (!inputDone) {
+                    int ii = enc.dequeueInputBuffer(10000);
+                    if (ii >= 0) {
+                        long pts = sent * 1_000_000L / IMG_FPS;
+                        if (sent >= frames) {
+                            enc.queueInputBuffer(ii, 0, 0, pts, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                            inputDone = true;
+                        } else {
+                            android.media.Image img = enc.getInputImage(ii);
+                            if (img != null) {
+                                writePlane(img.getPlanes()[0], y, W, H);
+                                writePlane(img.getPlanes()[1], u, W / 2, H / 2);
+                                writePlane(img.getPlanes()[2], v, W / 2, H / 2);
+                            } else {                          // احتياط: كتابة YUV420 مستوٍ مباشرة
+                                ByteBuffer ib = enc.getInputBuffer(ii);
+                                ib.clear();
+                                ib.put(y).put(u).put(v);
+                            }
+                            enc.queueInputBuffer(ii, 0, W * H * 3 / 2, pts, 0);
+                            sent++;
+                            if (sent % (IMG_FPS * 30) == 0) cb.progress(88 + (int) (6.0 * sent / frames));
+                        }
+                    }
+                }
+                int oi = enc.dequeueOutputBuffer(info, 10000);
+                if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    track = mux.addTrack(enc.getOutputFormat());
+                    mux.start();
+                    started = true;
+                } else if (oi >= 0) {
+                    ByteBuffer ob = enc.getOutputBuffer(oi);
+                    if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) info.size = 0;
+                    if (info.size > 0 && started) {
+                        ob.position(info.offset);
+                        ob.limit(info.offset + info.size);
+                        mux.writeSampleData(track, ob, info);
+                    }
+                    enc.releaseOutputBuffer(oi, false);
+                    if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break;
+                }
+            }
+        } finally {
+            enc.stop();
+            enc.release();
+            if (started) mux.stop();
+            mux.release();
+        }
+    }
+
+    /** يكتب مستوى لون واحد في صورة المرمّز مع احترام تباعد الصفوف والبكسلات الخاص بالجهاز */
+    private static void writePlane(android.media.Image.Plane plane, byte[] data, int w, int h) {
+        ByteBuffer b = plane.getBuffer();
+        int rs = plane.getRowStride(), ps = plane.getPixelStride();
+        int cap = b.capacity();
+        for (int row = 0; row < h; row++) {
+            int base = row * rs;
+            if (ps == 1) {
+                int n = Math.min(w, cap - base);
+                if (n <= 0) break;
+                b.position(base);
+                b.put(data, row * w, n);
+            } else {
+                for (int col = 0; col < w; col++) {
+                    int idx = base + col * ps;
+                    if (idx >= cap) break;
+                    b.put(idx, data[row * w + col]);
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------ توفير الرصيد

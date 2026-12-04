@@ -42,6 +42,7 @@ public class MainActivity extends Activity implements Job.Listener {
 
     private WebView web;
     private Uri videoUri;
+    private Uri imageUri;          // صورة بدل الفيديو
     private String videoName;
     private boolean pageReady = false;
 
@@ -138,7 +139,7 @@ public class MainActivity extends Activity implements Job.Listener {
         handleShare(intent);
     }
 
-    /** فيديو تمت مشاركته من المعرض إلى التطبيق */
+    /** فيديو أو صورة تمت مشاركتها من المعرض إلى التطبيق */
     private void handleShare(Intent intent) {
         if (intent != null && Intent.ACTION_SEND.equals(intent.getAction())) {
             Uri u = intent.getParcelableExtra(Intent.EXTRA_STREAM);
@@ -149,10 +150,18 @@ public class MainActivity extends Activity implements Job.Listener {
     }
 
     private void setVideo(Uri u) {
-        videoUri = u;
+        String mime = getContentResolver().getType(u);
+        boolean isImage = mime != null && mime.startsWith("image/");
+        if (isImage) {
+            imageUri = u;
+            videoUri = null;
+        } else {
+            videoUri = u;
+            imageUri = null;
+        }
         videoName = displayName(u);
         // ننتظر قليلًا حتى تجهز الصفحة
-        web.postDelayed(() -> js("onVideoPicked(" + JSONObject.quote(videoName) + ")"), 400);
+        web.postDelayed(() -> js("onVideoPicked(" + JSONObject.quote(videoName) + "," + isImage + ")"), 400);
     }
 
     private String displayName(Uri u) {
@@ -244,13 +253,15 @@ public class MainActivity extends Activity implements Job.Listener {
         public void pickVideo() {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
-            i.setType("video/*");
+            i.setType("*/*");
+            i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*", "image/*"});
             startActivityForResult(i, PICK_VIDEO);
         }
 
         @JavascriptInterface
         public void clearVideo() {
             videoUri = null;
+            imageUri = null;
             videoName = null;
         }
 
@@ -361,6 +372,11 @@ public class MainActivity extends Activity implements Job.Listener {
                 i.setData(videoUri);
                 i.putExtra(VoiceService.EXTRA_VIDEO_NAME, videoName);
                 clip = ClipData.newRawUri("video", videoUri);
+            }
+            if (imageUri != null) {                    // صورة ثابتة بدل الفيديو
+                i.putExtra(VoiceService.EXTRA_IMAGE, imageUri.toString());
+                i.putExtra(VoiceService.EXTRA_VIDEO_NAME, videoName);
+                clip = ClipData.newRawUri("image", imageUri);
             }
             if (audioUri != null) {                    // وضع الملف الصوتي الجاهز
                 i.putExtra(VoiceService.EXTRA_AUDIO, audioUri.toString());
